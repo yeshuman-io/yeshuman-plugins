@@ -32,7 +32,7 @@ Use `${{…}}` references in every environment, production included. PR environm
 - ui: `VITE_API_URL=https://${{<handle>-api.RAILWAY_PUBLIC_DOMAIN}}`, `VITE_ALLOWED_HOSTS` with `${{RAILWAY_PUBLIC_DOMAIN}}`, `VITE_CSRF_COOKIE_NAME` when the API uses a non-default `CSRF_COOKIE_NAME` (must match the API value; inlined at build time).
 - jobs: `PUBLIC_JOBS_API_ORIGIN=https://${{<handle>-api.RAILWAY_PUBLIC_DOMAIN}}`.
 
-Where an environment has branded hosts, type each once as a shared variable (`UI_HOST`, `API_HOST`) and reference it (`FRONTEND_APP_URL=https://${{shared.UI_HOST}}`, plus `${{shared.UI_HOST}}` in host lists); `RAILWAY_PUBLIC_DOMAIN` is the Railway host, not the branded one. PR builds also rewrite the API URL to the PR environment's own API (`RAILWAY_SERVICE_<HANDLE>_API_URL`), which is why `ui.Dockerfile` declares those `ARG`s. `yeshuman-ops` `scripts/railway_refs.py` flags any value typed in where a reference belongs. Full convention: platform `docs/RAILWAY.md` (Reference-variable convention).
+With a custom domain attached, `RAILWAY_PUBLIC_DOMAIN` resolves to it, so the same references give branded URLs in production. Only an extra domain Railway does not resolve is typed, once, as a shared variable (`UI_HOST`) and referenced (`https://${{shared.UI_HOST}}`). PR builds also rewrite the API URL to the PR environment's own API (`RAILWAY_SERVICE_<HANDLE>_API_URL`), which is why `ui.Dockerfile` declares those `ARG`s. `yeshuman-ops` `scripts/railway_refs.py` flags any value typed in where a reference belongs. Full convention: platform `docs/RAILWAY.md` (Reference-variable convention).
 
 ## Smoke check
 
