@@ -71,6 +71,12 @@ The slots are defined by `YeshumanPluginApi` in `.platform/ui/src/plugin/types.t
 
 When a change renders UI, read `.platform/docs/DESIGN_SYSTEM.md` and the matching row of `.platform/docs/PLATFORM_UI_PATTERNS.md`. Match the closest existing surface. Reuse the platform's shared components and design tokens; do not copy platform components into the pack. Do not invent a control where a platform pattern already exists (`window.confirm`, raw UUIDs, CSV pasted into a textarea).
 
+### Pack components and stories
+
+Your components start in the pack. A pack diverges from the platform's look by theme (`config/ui.json` `theme`), then by composing `@yeshuman/sdk` components into its own, then by hiding a platform screen (`overrides.<id>.hidden`) and adding its own with `screens.add`. It never replaces or copies a platform component to change it: when a platform component needs a different look, ask for a variant or a token with `yeshuman-platform-request`. When a component of yours has no domain words in it and the platform could use it too, say so in a platform request in neutral terms; do not hand over the pack's code. Rule: `.platform/docs/PLATFORM_PACK_BOUNDARY.md` § UI components.
+
+Give each reusable pack component a `*.stories.tsx` next to it in `plugin/ui/`, importing only `@yeshuman/sdk` (plus `@storybook/react-vite` and your own files). The platform Storybook shows it under **Pack** for this tenant, in this pack's theme: `cd .platform/ui && VITE_CLIENT_CONFIG=<handle> TENANT_ROOT=$PWD/../.. pnpm storybook`. Stories get a signed-out `useAuth` and a query client; add a `MemoryRouter` decorator yourself when the component renders links. Story titles follow the platform's (`Catalog/<Group>/<Name>`), and Storybook adds the `Pack/` prefix.
+
 If the slot you need does not exist, stop: that is a platform request. Follow `yeshuman-platform-request`: a `platform-request` issue on this pack, or a `## Platform request` section in this PR's body if issue creation fails.
 
 ## Canvases on pages you do not own (product contract 2.5.0)
