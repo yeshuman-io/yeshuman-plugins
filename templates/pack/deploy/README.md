@@ -1,14 +1,16 @@
 # deploy/ (managed by Yes Human)
 
-Railway builds this pack's services from these files. Do not edit them in a pack PR; file an `agent-feedback` issue instead.
+Railway builds this pack's services from these files, with the service settings below. Do not edit them in a pack PR; file an `agent-feedback` issue instead.
 
-| Service | Railway config file path | Builds |
-|---------|--------------------------|--------|
-| `<handle>-api` | `deploy/api.railway.toml` | `deploy/api.Dockerfile`; pre-deploy `migrate` then `bootstrap_tenant` |
-| `<handle>-ui` | `deploy/ui.railway.toml` | `deploy/ui.Dockerfile` |
-| `<handle>-jobs` (packs with a `jobs/` board) | `jobs/railway.toml` | `jobs/Dockerfile` |
+| Service | Builds | Health check |
+|---------|--------|--------------|
+| `<handle>-api` | `deploy/api.Dockerfile`; pre-deploy `sh /app/tenant-pack/deploy/predeploy.sh` | `/ping`, 600 s |
+| `<handle>-ui` | `deploy/ui.Dockerfile` | `/health.json`, 300 s |
+| `<handle>-jobs` (packs with a `jobs/` board) | `jobs/Dockerfile` (root directory `/jobs`) | `/health.json`, 300 s |
 
-Railway reads only a root `railway.toml` unless a service's **Config file path** is set, so each service needs that setting pointing at the file above. The pre-deploy is `sh /app/tenant-pack/deploy/predeploy.sh` (migrate, then `bootstrap_tenant`). It is a script because Railway runs a Dockerfile service's commands in exec form: the earlier `python manage.py migrate && python manage.py bootstrap_tenant` string only ever migrated, so no staging was seeded. `GET /api/health` → `bootstrapped` shows whether `bootstrap_tenant` has run.
+These are settings on each Railway service, not files in this repo: Railway deprecated config files (`railway.toml`), and stops reading them on 2027-01-01. `yeshuman-ops` holds the one copy (`scripts/railway_settings.py`) and writes it when it creates a service or moves one over (`scripts/railway_config_cutover.py`). Builder is Dockerfile, restart policy is on failure, and the start command is each Dockerfile's `CMD` (a shell, so `$PORT` expands). Change a setting there, not in the dashboard, so new packs and production get it too.
+
+The pre-deploy is `sh /app/tenant-pack/deploy/predeploy.sh` (migrate, then `bootstrap_tenant`). It is a script because Railway runs a Dockerfile service's commands in exec form: the earlier `python manage.py migrate && python manage.py bootstrap_tenant` string only ever migrated, so no staging was seeded. `GET /api/health` → `bootstrapped` shows whether `bootstrap_tenant` has run.
 
 ## Platform ref
 
