@@ -1,16 +1,18 @@
 name: Pack suite
 
 # A pack's full test suite against the platform, with Postgres, gated on "no new failures".
-# Called from a pack's .github/workflows/ci.yml on pushes to staging, nightly and by hand
-# (template: templates/pack/.github/workflows/ci.yml).
+# Called from a pack's .github/workflows/ci.yml (template: templates/pack/.github/workflows/ci.yml),
+# which picks the two sides per event: PRs (compare with the base branch), pushes to staging (the
+# promotion gate) and nightly (platform staging compatibility).
 #
 # Two runs in parallel, then a compare:
-#   candidate  the commit under test (the pack branch that triggered the run) on platform `platform_ref`
-#              (default staging, which is what Railway staging builds)
-#   baseline   the pack's `baseline_branch` (default master, production) on the platform ref production
-#              clones: the tag in that branch's deploy/platform-ref, or master without one
+#   candidate  the commit under test on platform `platform_ref`
+#   baseline   the pack's `baseline_branch` on platform `baseline_platform_ref`
+# A platform ref of `pin` means the tag in that checkout's deploy/platform-ref (master without one):
+# the platform production clones for that commit.
 # A candidate test that fails twice (a failed test is rerun once) and did not fail on the baseline is a
-# new failure, and the compare job fails. Known failures already on production do not block.
+# new failure, and the compare job fails. Lines in the pack's .github/ci/known-failures.txt (a test name
+# or the end of a test id, one per line, # comments) count as known too, so they never block.
 
 on:
   workflow_call:
@@ -23,13 +25,21 @@ on:
         type: string
         default: yeshuman-io/yeshuman
       platform_ref:
-        description: Platform branch or tag for the candidate run
+        description: Platform branch or tag for the candidate run, or `pin`
         type: string
         default: staging
       baseline_branch:
         description: Pack branch for the baseline run
         type: string
         default: master
+      baseline_platform_ref:
+        description: Platform branch or tag for the baseline run, or `pin`
+        type: string
+        default: pin
+      gate_name:
+        description: Name of the compare job (promote.py reads the one named "Promotion gate")
+        type: string
+        default: No new failures
       plugins_ref:
         description: Ref of yeshuman-plugins whose ci/ helpers run (keep equal to the uses @ref)
         type: string
@@ -44,7 +54,7 @@ permissions:
 
 jobs:
   suite:
-    name: Suite (${{ matrix.side }})
+    name: Tests (${{ matrix.side }})
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 45
     strategy:
@@ -85,6 +95,9 @@ jobs:
           if [ "${{ matrix.side }}" = candidate ]; then
             ref="${{ inputs.platform_ref }}"
           else
+            ref="${{ inputs.baseline_platform_ref }}"
+          fi
+          if [ "$ref" = pin ]; then
             ref="$(grep -v '^[[:space:]]*#' deploy/platform-ref 2>/dev/null | tr -d '[:space:]' || true)"
             ref="${ref:-master}"
           fi
@@ -131,7 +144,7 @@ jobs:
         working-directory: .platform/cli
         run: |
           set +e
-          uv run yeshuman test "$HANDLE" --pack -- -q -rfE --junitxml="$RUNNER_TEMP/first.xml"
+          uv run yeshuman test "$HANDLE" --pack -- -q -rfE --continue-on-collection-errors --junitxml="$RUNNER_TEMP/first.xml"
           code=$?
           echo "code=$code" >> "$GITHUB_OUTPUT"
           # pytest: 0 all passed, 1 some failed. Anything else (2-5) means the run itself broke.
@@ -140,7 +153,7 @@ jobs:
             uv run yeshuman test "$HANDLE" --pack -- -q -rfE --lf --lfnf=none --junitxml="$RUNNER_TEMP/rerun.xml"
             echo "::endgroup::"
           elif [ "$code" != 0 ]; then
-            echo "::error::pytest exited $code: the ${{ matrix.side }} suite did not run cleanly."
+            echo "::error::pytest exited $code: the ${{ matrix.side }} suite did not run cleanly. If this commit needs a newer platform than its deploy/platform-ref pin, move the pin first (yeshuman-ops scripts/pin_platform.py)."
             exit "$code"
           fi
           exit 0
@@ -148,14 +161,25 @@ jobs:
         run: |
           python3 .ci-helpers/ci/pytest_failures.py collect "$RUNNER_TEMP/${{ matrix.side }}.json" \
             "$RUNNER_TEMP/first.xml" "$RUNNER_TEMP/rerun.xml" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Known failures
+        if: matrix.side == 'candidate'
+        run: |
+          if [ -f .github/ci/known-failures.txt ]; then
+            cp .github/ci/known-failures.txt "$RUNNER_TEMP/known-failures.txt"
+          else
+            : > "$RUNNER_TEMP/known-failures.txt"
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: pack-suite-${{ matrix.side }}
-          path: ${{ runner.temp }}/${{ matrix.side }}.json
+          path: |
+            ${{ runner.temp }}/${{ matrix.side }}.json
+            ${{ runner.temp }}/known-failures.txt
+          if-no-files-found: warn
           retention-days: 14
 
   compare:
-    name: No new failures
+    name: ${{ inputs.gate_name }}
     needs: suite
     if: ${{ !cancelled() }}
     runs-on: ${{ inputs.runner }}
@@ -183,5 +207,6 @@ jobs:
             echo "::error::The baseline suite did not finish, so new failures cannot be told apart; see its job log."
             exit 1
           fi
-          python3 .ci-helpers/ci/pytest_failures.py compare results/baseline.json results/candidate.json | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 .ci-helpers/ci/pytest_failures.py compare results/baseline.json results/candidate.json \
+            results/known-failures.txt | tee -a "$GITHUB_STEP_SUMMARY"
           exit "${PIPESTATUS[0]}"
