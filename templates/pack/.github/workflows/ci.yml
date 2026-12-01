@@ -5,9 +5,16 @@ name: CI
 # blacksmith-4vcpu-ubuntu-2404 or ubuntu-latest. Unset, every job is skipped and nothing is billed.
 # Needs the YESHUMAN_PLATFORM_TOKEN secret (read access to the platform repo).
 #
-#   pull_request        fast checks (about a minute): pins, SDK imports, terminology; new findings only
-#   push to staging     full suite with Postgres, no new failures versus production (the promotion gate)
-#   nightly, by hand    full suite again, catching platform staging changes that break this pack
+#   pull_request     pins, SDK imports and terminology (about a minute), and the pack's tests on
+#                    platform staging compared with the PR's base branch. Neither blocks a merge
+#                    unless branch protection makes it required.
+#   push to staging  Promotion gate: this exact commit on the platform production would clone for it
+#   (and by hand)    (deploy/platform-ref), compared with master on its own pin. yeshuman-ops
+#                    promote.py reads this check before moving master.
+#   nightly          staging on platform staging, compared with master on its pin (production): a
+#                    platform staging change that breaks this pack shows up before it is promoted.
+#
+# Known failures that should not block: .github/ci/known-failures.txt (test names, one per line).
 
 on:
   pull_request:
@@ -18,7 +25,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -33,10 +40,38 @@ jobs:
     secrets:
       platform_token: ${{ secrets.YESHUMAN_PLATFORM_TOKEN }}
 
-  suite:
-    if: vars.CI_RUNNER != '' && github.event_name != 'pull_request'
+  pr-tests:
+    if: vars.CI_RUNNER != '' && github.event_name == 'pull_request' && vars.CI_PR_TESTS != 'off'
     uses: yeshuman-io/yeshuman-plugins/.github/workflows/pack-suite.yml@main
     with:
       runner: ${{ vars.CI_RUNNER }}
+      platform_ref: staging
+      baseline_branch: ${{ github.base_ref }}
+      baseline_platform_ref: staging
+      gate_name: Tests vs base branch
+    secrets:
+      platform_token: ${{ secrets.YESHUMAN_PLATFORM_TOKEN }}
+
+  promotion-gate:
+    if: vars.CI_RUNNER != '' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    uses: yeshuman-io/yeshuman-plugins/.github/workflows/pack-suite.yml@main
+    with:
+      runner: ${{ vars.CI_RUNNER }}
+      platform_ref: pin
+      baseline_branch: master
+      baseline_platform_ref: pin
+      gate_name: Promotion gate
+    secrets:
+      platform_token: ${{ secrets.YESHUMAN_PLATFORM_TOKEN }}
+
+  nightly:
+    if: vars.CI_RUNNER != '' && github.event_name == 'schedule'
+    uses: yeshuman-io/yeshuman-plugins/.github/workflows/pack-suite.yml@main
+    with:
+      runner: ${{ vars.CI_RUNNER }}
+      platform_ref: staging
+      baseline_branch: master
+      baseline_platform_ref: pin
+      gate_name: Platform staging compatibility
     secrets:
       platform_token: ${{ secrets.YESHUMAN_PLATFORM_TOKEN }}
