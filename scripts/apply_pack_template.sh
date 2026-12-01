@@ -48,6 +48,9 @@ mkdir -p "${PACK}/.github/workflows"
 cp "${TPL}/.github/workflows/ci.yml" "${PACK}/.github/workflows/ci.yml"
 mkdir -p "${PACK}/deploy"
 find "${TPL}/deploy" -maxdepth 1 -type f -exec cp {} "${PACK}/deploy/" \;
+# Railway stopped using config files (deprecated; ignored from 2027-01-01). Build and deploy settings
+# live on each service (yeshuman-ops scripts/railway_settings.py). Remove the pack's old copies.
+rm -f "${PACK}/deploy/api.railway.toml" "${PACK}/deploy/ui.railway.toml"
 # The production platform pin is the pack's own (moved by yeshuman-ops scripts/pin_platform.py): create it, never overwrite it.
 if [ ! -f "${PACK}/deploy/platform-ref" ]; then
   printf '%s\n' "# Platform ref production builds clone: a prod/<UTC> tag from yeshuman-ops scripts/promote.py." \
