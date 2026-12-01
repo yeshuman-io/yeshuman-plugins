@@ -137,6 +137,15 @@ jobs:
           cd .platform/cli
           uv sync --frozen -q
           uv run yeshuman configure "$HANDLE" --no-prompt --allow-placeholder-openai
+      - name: Build the screen map
+        # config/screen-map.json is generated, not committed (platform docs/SCREEN_MAP.md). The newer
+        # platform CLI writes it in `yeshuman test`; this step also covers an older pinned platform.
+        # Types-only manifests, so tsx alone runs the generator.
+        working-directory: .platform/ui
+        run: |
+          if [ -f "$GITHUB_WORKSPACE/plugin/ui/screens.ts" ] && [ -f scripts/build-screen-map.ts ]; then
+            TENANT_ROOT="$GITHUB_WORKSPACE" npx --yes tsx@4.21.0 --tsconfig tsconfig.app.json scripts/build-screen-map.ts
+          fi
       - name: Run the pack's tests
         id: tests
         env:
