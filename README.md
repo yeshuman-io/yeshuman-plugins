@@ -51,11 +51,11 @@ The pack's `ci.yml` picks the two sides per event (a platform ref of `pin` means
 
 | Event | Job (check name) | Candidate | Baseline |
 |-------|------------------|-----------|----------|
-| Pull request | `Tests vs base branch` | PR head on platform `staging` | base branch on platform `staging` |
+| Pull request (only with `CI_ON_PRS=on`) | `Tests vs base branch` | PR head on platform `staging` | base branch on platform `staging` |
 | Push to `staging`, by hand | `Promotion gate` | this commit on its pin | `master` on its pin |
 | Nightly | `Platform staging compatibility` | `staging` on platform `staging` | `master` on its pin |
 
-`yeshuman-ops` `promote.py` reads the `Promotion gate` check on the commit it promotes. Set the repo or organisation variable `CI_PR_TESTS=off` to drop the PR test run and keep only the fast checks.
+`yeshuman-ops` `promote.py` reads the `Promotion gate` check on the commit it promotes. Pull requests run nothing by default, so merges to `staging` never wait on CI; the suite runs on the way to `master` instead. Set the repo or organisation variable `CI_ON_PRS=on` to run the fast checks and `Tests vs base branch` on PRs, and add `CI_PR_TESTS=off` to keep only the fast checks.
 
 The helpers are in `ci/` (standard library Python). Callers pin `@main`.
 
