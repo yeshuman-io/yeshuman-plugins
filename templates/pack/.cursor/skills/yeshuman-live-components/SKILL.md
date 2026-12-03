@@ -65,7 +65,11 @@ An agent points with `routes.point(target, say?)`, and opens a screen already po
 - **What the agent is told.** If your domain has its own open action (for example one that opens a record's page), let it take `highlight` and `say` like `routes.navigate` does, and say in the action's `description` which section keys exist. Follow `yeshuman-agent-actions`. Do not add prompt text that lists keys; the description is where an agent reads them.
 - A pointer never changes data, and nothing shows when the target is not on the open screen. An action that points should say so in its result when it could not.
 
-Declared screen parts (tabs, buttons) and multi-step walkthroughs are arriving in the platform. Check `.platform/docs/SCREEN_MAP.md` § Pointing for what is built at your pin before using them.
+- **Screen parts** (product contract 6.21+). A fixed part of a screen (a panel, a button, a summary block) is declared on the screen in `screens.ts`, `parts: { <id>: { label, description } }`, and the element is marked with `{...screenPart('<id>')}` from `@yeshuman/sdk`. Every line tab is already the part `tab-<id>`. The agent sees the open screen and its parts with `routes.where`, then calls `routes.point` with `part:<id>` and a one-sentence `say`. Write every part's description in the pack's own words: the agent reads it to the person.
+- A pointer with words stays until the agent points again, the person closes it, or they open another screen (6.22+). The app records what became of each pointer (shown, missing, closed) against the agent's call.
+- There is no walkthrough player, steps or timers. An agent that shows someone round points at one part at a time and waits for the person.
+
+Check `.platform/docs/SCREEN_MAP.md` § Pointing for what is built at your pin before using screen parts.
 
 ## 3. Proof
 
@@ -99,6 +103,7 @@ It lists components that load records and draw them with none of the live pieces
 - [ ] Screen is live, or marked `// live-coverage: still (<why>)`
 - [ ] The part that changed is what lights up, not its container
 - [ ] Records and sections worth pointing at carry a `data-agent-highlight` key the agent's tools can name
+- [ ] Fixed parts of the screen are declared in `screens.ts` with a description and marked with `screenPart`
 - [ ] Story plays add, change and remove on the real component
 - [ ] Coverage check passes with no new baseline entries
 - [ ] Watched in a browser with a change from elsewhere, and with the agent pointing
