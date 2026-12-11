@@ -5,10 +5,10 @@ name: CI
 # blacksmith-4vcpu-ubuntu-2404 or ubuntu-latest. Unset, every job is skipped and nothing is billed.
 # Needs the YESHUMAN_PLATFORM_TOKEN secret (read access to the platform repo).
 #
-#   pull_request     Off by default so PRs merge without waiting. With the variable CI_ON_PRS=on:
-#                    pins, SDK imports and terminology (about a minute), and the pack's tests on
-#                    platform staging compared with the PR's base branch (CI_PR_TESTS=off keeps
-#                    only the fast checks).
+#   pull_request     The contribution check (`yeshuman check <handle> --quick`, about a minute) and
+#                    the pack's tests on platform staging compared with the PR's base branch.
+#                    CI_PR_TESTS=off keeps only the contribution check; CI_ON_PRS=off turns
+#                    both off.
 #   push to staging  Promotion gate: this exact commit on the platform production would clone for it
 #   (and by hand)    (deploy/platform-ref), compared with master on its own pin. yeshuman-ops
 #                    promote.py reads this check before moving master.
@@ -34,7 +34,7 @@ permissions:
 
 jobs:
   checks:
-    if: vars.CI_RUNNER != '' && github.event_name == 'pull_request' && vars.CI_ON_PRS == 'on'
+    if: vars.CI_RUNNER != '' && github.event_name == 'pull_request' && vars.CI_ON_PRS != 'off'
     uses: yeshuman-io/yeshuman-plugins/.github/workflows/pack-checks.yml@main
     with:
       runner: ${{ vars.CI_RUNNER_SMALL || vars.CI_RUNNER }}
@@ -42,7 +42,7 @@ jobs:
       platform_token: ${{ secrets.YESHUMAN_PLATFORM_TOKEN }}
 
   pr-tests:
-    if: vars.CI_RUNNER != '' && github.event_name == 'pull_request' && vars.CI_ON_PRS == 'on' && vars.CI_PR_TESTS != 'off'
+    if: vars.CI_RUNNER != '' && github.event_name == 'pull_request' && vars.CI_ON_PRS != 'off' && vars.CI_PR_TESTS != 'off'
     uses: yeshuman-io/yeshuman-plugins/.github/workflows/pack-suite.yml@main
     with:
       runner: ${{ vars.CI_RUNNER }}

@@ -1,13 +1,14 @@
 name: Pack checks
 
-# Fast pack checks for pull requests, called from a pack's .github/workflows/ci.yml
-# (template: templates/pack/.github/workflows/ci.yml). About a minute; no Postgres, no installs.
+# The contribution check for a pack's pull requests, called from a pack's
+# .github/workflows/ci.yml (template: templates/pack/.github/workflows/ci.yml). About a minute;
+# no Postgres.
 #
-# Each check runs on the PR branch and on its base and fails only on findings the PR adds,
-# so a pack with known findings today is not blocked by them:
-#   pins         contract_status.py: the pack's requires_product pin accepts the platform ref
-#   sdk-imports  check_pack_sdk_imports.py: pack code imports the platform only through the SDK
-#   terminology  check_terminology.py: no new job / jd / spec identifiers (pack allowlist)
+# One command, the same one a contributor runs locally and the promotion gate runs strictly:
+#   yeshuman check <handle> --quick
+# It covers design drift, live lists, naming, SDK imports, the platform pin and doc links
+# (`yeshuman check --explain` prints the standard and every check). It fails on any finding,
+# not only on findings the pull request adds: packs are kept at zero.
 
 on:
   workflow_call:
@@ -23,10 +24,6 @@ on:
         description: Platform branch or tag the checks read
         type: string
         default: staging
-      plugins_ref:
-        description: Ref of yeshuman-plugins whose ci/ helpers run (keep equal to the uses @ref)
-        type: string
-        default: main
     secrets:
       platform_token:
         description: Read access to the platform repo
@@ -45,19 +42,6 @@ jobs:
         uses: actions/checkout@v4
         with:
           path: pack
-      - name: Check out the pack (base branch)
-        if: github.event_name == 'pull_request'
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.base_ref }}
-          path: base
-      - name: Check out CI helpers
-        uses: actions/checkout@v4
-        with:
-          repository: yeshuman-io/yeshuman-plugins
-          ref: ${{ inputs.plugins_ref }}
-          path: helpers
-          sparse-checkout: ci
       - name: Clone the platform (${{ inputs.platform_ref }})
         env:
           TOKEN: ${{ secrets.platform_token }}
@@ -71,23 +55,28 @@ jobs:
           git clone -q --depth 1 --branch "$REF" "https://x-access-token:${TOKEN}@github.com/${REPO}.git" platform
           echo "Platform $REF at $(git -C platform rev-parse --short HEAD)"
 
-      - name: pins
-        if: ${{ !cancelled() }}
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: platform/cli/uv.lock
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Contribution check
         run: |
-          set +e
-          python3 platform/scripts/pack_workspace/contract_status.py --pack pack
-          code=$?
-          # 0 current, 3 behind or mismatched (allowed), 1 missing or incompatible.
-          if [ "$code" = 1 ]; then
-            echo "::error::The pack's requires_product pin does not accept platform ${{ inputs.platform_ref }}."
+          handle="$(sed -n 's/^handle:[[:space:]]*//p' pack/yeshuman.yaml | head -1 | tr -d "\"' ")"
+          if [ -z "$handle" ]; then
+            echo "::error::pack/yeshuman.yaml has no handle."
             exit 1
           fi
-          exit 0
-
-      - name: sdk-imports
+          cd platform/cli
+          uv run yeshuman check "$handle" --pack-root "$GITHUB_WORKSPACE/pack" --quick \
+            --report "$RUNNER_TEMP/check-report.json"
+      - name: Keep the report
         if: ${{ !cancelled() }}
-        run: python3 helpers/ci/run_diff_check.py sdk-imports platform pack base
-
-      - name: terminology
-        if: ${{ !cancelled() }}
-        run: python3 helpers/ci/run_diff_check.py terminology platform pack base
+        uses: actions/upload-artifact@v4
+        with:
+          name: check-report
+          path: ${{ runner.temp }}/check-report.json
+          if-no-files-found: ignore
