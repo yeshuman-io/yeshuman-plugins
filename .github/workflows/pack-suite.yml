@@ -13,6 +13,16 @@ name: Pack suite
 # A candidate test that fails twice (a failed test is rerun once) and did not fail on the baseline is a
 # new failure, and the compare job fails. Lines in the pack's .github/ci/known-failures.txt (a test name
 # or the end of a test id, one per line, # comments) count as known too, so they never block.
+#
+# Kept quick:
+#   - A baseline result is stored under its pack commit and platform commit, so the baseline suite
+#     runs once per pair, not once per push.
+#   - A candidate on its pin is first only loaded, not run. When its test files do not import there,
+#     the commit needs a newer platform than its pin: the suite and the compare job are skipped (grey,
+#     not red) and the summary says to raise the pin. yeshuman-ops promote.py treats a skipped gate
+#     as no result, so such a commit still cannot be promoted.
+#   - A test that runs past five minutes fails by name. A run that prints nothing for three minutes
+#     is stopped with what it was waiting on (ci/run_watched.py). A job past fifteen is stopped.
 
 on:
   workflow_call:
@@ -56,7 +66,10 @@ jobs:
   suite:
     name: Tests (${{ matrix.side }})
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 45
+    timeout-minutes: 15
+    outputs:
+      # Only the candidate leg sets it, so the baseline leg never overwrites it.
+      needs_newer_platform: ${{ steps.loads.outputs.needs_newer_platform }}
     strategy:
       fail-fast: false
       matrix:
@@ -98,6 +111,7 @@ jobs:
             ref="${{ inputs.baseline_platform_ref }}"
           fi
           if [ "$ref" = pin ]; then
+            echo "pinned=true" >> "$GITHUB_OUTPUT"
             ref="$(grep -v '^[[:space:]]*#' deploy/platform-ref 2>/dev/null | tr -d '[:space:]' || true)"
             ref="${ref:-master}"
           fi
@@ -117,13 +131,34 @@ jobs:
           fi
           git clone -q --depth 1 --branch "$REF" "https://x-access-token:${TOKEN}@github.com/${REPO}.git" .platform
           echo "Platform $REF at $(git -C .platform rev-parse --short HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Name this baseline result
+        id: key
+        if: matrix.side == 'baseline'
+        run: |
+          key="$(python3 .ci-helpers/ci/pytest_failures.py cache-key \
+            "$(git rev-parse HEAD)" "$(git -C .platform rev-parse HEAD)" .ci-helpers/ci)"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+      - name: Reuse the stored baseline result
+        id: stored
+        if: matrix.side == 'baseline'
+        uses: actions/cache/restore@v4
+        with:
+          path: .ci-results/baseline.json
+          key: ${{ steps.key.outputs.key }}
+      - name: Baseline result found
+        if: steps.stored.outputs.cache-hit == 'true'
+        run: |
+          cp .ci-results/baseline.json "$RUNNER_TEMP/baseline.json"
+          echo "Baseline result reused from an earlier run of the same pack and platform commits." | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: astral-sh/setup-uv@v5
+        if: steps.stored.outputs.cache-hit != 'true'
         with:
           enable-cache: true
           cache-dependency-glob: |
             .platform/api/uv.lock
             .platform/cli/uv.lock
       - name: Install the platform API for this pack
+        if: steps.stored.outputs.cache-hit != 'true'
         env:
           HANDLE: ${{ steps.ref.outputs.handle }}
         run: |
@@ -138,6 +173,7 @@ jobs:
           uv sync --frozen -q
           uv run yeshuman configure "$HANDLE" --no-prompt --allow-placeholder-openai
       - name: Give Postgres room for parallel test databases
+        if: steps.stored.outputs.cache-hit != 'true'
         # Each pytest worker builds its whole test database in one transaction, and every table,
         # index and sequence holds a lock until it ends. The lock table is shared by all workers
         # and the default (64 per connection) runs out as packs grow: "out of shared memory".
@@ -152,25 +188,65 @@ jobs:
         # config/screen-map.json is generated, not committed (platform docs/SCREEN_MAP.md). The newer
         # platform CLI writes it in `yeshuman test`; this step also covers an older pinned platform.
         # Types-only manifests, so tsx alone runs the generator.
+        if: steps.stored.outputs.cache-hit != 'true'
         working-directory: .platform/ui
         run: |
           if [ -f "$GITHUB_WORKSPACE/plugin/ui/screens.ts" ] && [ -f scripts/build-screen-map.ts ]; then
             TENANT_ROOT="$GITHUB_WORKSPACE" npx --yes tsx@4.21.0 --tsconfig tsconfig.app.json scripts/build-screen-map.ts
           fi
+      - name: Load the tests on the pinned platform
+        # Seconds, not minutes: imports every test file and runs none.
+        id: loads
+        if: matrix.side == 'candidate' && steps.ref.outputs.pinned == 'true'
+        env:
+          HANDLE: ${{ steps.ref.outputs.handle }}
+          REF: ${{ steps.ref.outputs.ref }}
+        working-directory: .platform/cli
+        run: |
+          set +e
+          uv run yeshuman test "$HANDLE" --pack -n 0 -- --collect-only -q > "$RUNNER_TEMP/load.log" 2>&1
+          code=$?
+          set -e
+          if [ "$code" = 0 ]; then
+            exit 0
+          fi
+          broken="$(grep -c '^ERROR ' "$RUNNER_TEMP/load.log" || true)"
+          if [ "$code" != 2 ] || [ "$broken" = 0 ]; then
+            tail -40 "$RUNNER_TEMP/load.log"
+            echo "::error::Could not load the tests (pytest exited $code)."
+            exit 1
+          fi
+          echo "needs_newer_platform=true" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Not promotable on this pin yet"
+            echo
+            echo "$broken test file(s) do not import on platform \`$REF\`, the pin in \`deploy/platform-ref\`. The commit uses platform names newer than its pin, so the suite was not run and the gate is skipped. Raise the pin (yeshuman-ops \`scripts/pin_platform.py\`) and the gate runs on that commit."
+            echo
+            echo '```'
+            grep '^ERROR ' "$RUNNER_TEMP/load.log" | head -20
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "::notice::This commit needs a newer platform than its pin $REF; the promotion gate is skipped until the pin is raised."
       - name: Run the pack's tests
         id: tests
+        if: steps.stored.outputs.cache-hit != 'true' && steps.loads.outputs.needs_newer_platform != 'true'
         env:
           HANDLE: ${{ steps.ref.outputs.handle }}
         working-directory: .platform/cli
         run: |
           set +e
-          uv run yeshuman test "$HANDLE" --pack -- -q -rfE --continue-on-collection-errors --junitxml="$RUNNER_TEMP/first.xml"
+          # --timeout: a platform older than the one that sets it for pack runs still gets the limit.
+          # run_watched: a run that prints nothing for three minutes is stuck; it says what it is
+          # waiting on (Postgres locks, Python stacks) and stops with 124.
+          python3 "$GITHUB_WORKSPACE/.ci-helpers/ci/run_watched.py" -- \
+            uv run yeshuman test "$HANDLE" --pack -- -q -rfE --timeout=300 --continue-on-collection-errors --junitxml="$RUNNER_TEMP/first.xml"
           code=$?
           echo "code=$code" >> "$GITHUB_OUTPUT"
           # pytest: 0 all passed, 1 some failed. Anything else (2-5) means the run itself broke.
           if [ "$code" = 1 ]; then
             echo "::group::Rerun the failures once"
-            uv run yeshuman test "$HANDLE" --pack -- -q -rfE --lf --lfnf=none --junitxml="$RUNNER_TEMP/rerun.xml"
+            python3 "$GITHUB_WORKSPACE/.ci-helpers/ci/run_watched.py" -- \
+              uv run yeshuman test "$HANDLE" --pack -- -q -rfE --timeout=300 --lf --lfnf=none --junitxml="$RUNNER_TEMP/rerun.xml"
             echo "::endgroup::"
           elif [ "$code" != 0 ]; then
             echo "::error::pytest exited $code: the ${{ matrix.side }} suite did not run cleanly. If this commit needs a newer platform than its deploy/platform-ref pin, move the pin first (yeshuman-ops scripts/pin_platform.py)."
@@ -178,9 +254,18 @@ jobs:
           fi
           exit 0
       - name: Collect failures
+        if: steps.stored.outputs.cache-hit != 'true' && steps.loads.outputs.needs_newer_platform != 'true'
         run: |
           python3 .ci-helpers/ci/pytest_failures.py collect "$RUNNER_TEMP/${{ matrix.side }}.json" \
             "$RUNNER_TEMP/first.xml" "$RUNNER_TEMP/rerun.xml" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Store the baseline result
+        if: matrix.side == 'baseline' && steps.stored.outputs.cache-hit != 'true'
+        run: mkdir -p .ci-results && cp "$RUNNER_TEMP/baseline.json" .ci-results/baseline.json
+      - uses: actions/cache/save@v4
+        if: matrix.side == 'baseline' && steps.stored.outputs.cache-hit != 'true'
+        with:
+          path: .ci-results/baseline.json
+          key: ${{ steps.key.outputs.key }}
       - name: Known failures
         if: matrix.side == 'candidate'
         run: |
@@ -201,7 +286,7 @@ jobs:
   compare:
     name: ${{ inputs.gate_name }}
     needs: suite
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.suite.outputs.needs_newer_platform != 'true' }}
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 5
     steps:
