@@ -4,6 +4,8 @@
   pytest_failures.py collect <out.json> <junit.xml> [<rerun.xml>]
       failed = failed or errored in the first run and again in the rerun (when a rerun was made);
       flaky  = failed in the first run but passed in the rerun.
+  pytest_failures.py cache-key <pack sha> <platform sha> <ci dir>
+      Key for a stored baseline result: same pack commit, platform commit and helpers, same result.
   pytest_failures.py compare <baseline.json> <candidate.json> [<known-failures.txt>]
       new = candidate failures that the baseline did not have (failed or flaky there) and that no
       line of the known-failures file matches (a test name, or the end of a test id; # comments).
@@ -80,7 +82,7 @@ def compare(baseline_path: Path, candidate_path: Path, known_path: Path | None =
     still = sorted(failed & known)
     fixed = sorted(set(baseline["failed"]) - failed - set(candidate["flaky"]))
     lines = [
-        "### Pack tests: no new failures",
+        f"### Pack tests: {len(new)} new failure(s)" if new else "### Pack tests: no new failures",
         "",
         f"Candidate: {candidate['passed']} passed, {len(failed)} failed, {len(candidate['flaky'])} flaky. "
         f"Baseline: {len(baseline['failed'])} failed.",
@@ -96,7 +98,19 @@ def compare(baseline_path: Path, candidate_path: Path, known_path: Path | None =
     return 1 if new else 0
 
 
+def cache_key(pack_sha: str, platform_sha: str, ci_dir: Path) -> int:
+    import hashlib
+
+    helpers = hashlib.sha256()
+    for path in sorted(ci_dir.glob("*.py")):
+        helpers.update(path.read_bytes())
+    print(f"pack-suite-baseline-{pack_sha[:12]}-{platform_sha[:12]}-{helpers.hexdigest()[:8]}")
+    return 0
+
+
 def main(argv: list[str]) -> int:
+    if len(argv) == 5 and argv[1] == "cache-key":
+        return cache_key(argv[2], argv[3], Path(argv[4]))
     if len(argv) >= 4 and argv[1] == "collect":
         return collect(Path(argv[2]), Path(argv[3]), Path(argv[4]) if len(argv) > 4 else None)
     if len(argv) in (4, 5) and argv[1] == "compare":
