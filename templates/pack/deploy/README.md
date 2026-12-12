@@ -4,7 +4,7 @@ Railway builds this pack's services from these files, with the service settings 
 
 | Service | Builds | Health check |
 |---------|--------|--------------|
-| `<handle>-api` | `deploy/api.Dockerfile` (a Node stage first writes `config/screen-map.json` from platform and pack screens; the pack does not commit it); pre-deploy `sh /app/tenant-pack/deploy/predeploy.sh` | `/ping`, 600 s |
+| `<handle>-api` | `deploy/api.Dockerfile` (a Node stage first writes `config/screen-map.json` from platform and pack screens; the pack does not commit it; on staging and PR environments a second Node stage builds the pack's Storybook, which the API serves at `/storybook/` to Platform and Developer people); pre-deploy `sh /app/tenant-pack/deploy/predeploy.sh` | `/ping`, 600 s |
 | `<handle>-ui` | `deploy/ui.Dockerfile` | `/`, 300 s |
 | `<handle>-jobs` (packs with a `jobs/` board) | `jobs/Dockerfile` (root directory `/jobs`) | `/`, 300 s |
 
