@@ -21,7 +21,8 @@ name: Pack suite
 #     the commit needs a newer platform than its pin: the suite and the compare job are skipped (grey,
 #     not red) and the summary says to raise the pin. yeshuman-ops promote.py treats a skipped gate
 #     as no result, so such a commit still cannot be promoted.
-#   - A test that runs past five minutes fails by name; a job that runs past fifteen is stopped.
+#   - A test that runs past five minutes fails by name. A run that prints nothing for three minutes
+#     is stopped with what it was waiting on (ci/run_watched.py). A job past fifteen is stopped.
 
 on:
   workflow_call:
@@ -235,13 +236,17 @@ jobs:
         run: |
           set +e
           # --timeout: a platform older than the one that sets it for pack runs still gets the limit.
-          uv run yeshuman test "$HANDLE" --pack -- -q -rfE --timeout=300 --continue-on-collection-errors --junitxml="$RUNNER_TEMP/first.xml"
+          # run_watched: a run that prints nothing for three minutes is stuck; it says what it is
+          # waiting on (Postgres locks, Python stacks) and stops with 124.
+          python3 "$GITHUB_WORKSPACE/.ci-helpers/ci/run_watched.py" -- \
+            uv run yeshuman test "$HANDLE" --pack -- -q -rfE --timeout=300 --continue-on-collection-errors --junitxml="$RUNNER_TEMP/first.xml"
           code=$?
           echo "code=$code" >> "$GITHUB_OUTPUT"
           # pytest: 0 all passed, 1 some failed. Anything else (2-5) means the run itself broke.
           if [ "$code" = 1 ]; then
             echo "::group::Rerun the failures once"
-            uv run yeshuman test "$HANDLE" --pack -- -q -rfE --timeout=300 --lf --lfnf=none --junitxml="$RUNNER_TEMP/rerun.xml"
+            python3 "$GITHUB_WORKSPACE/.ci-helpers/ci/run_watched.py" -- \
+              uv run yeshuman test "$HANDLE" --pack -- -q -rfE --timeout=300 --lf --lfnf=none --junitxml="$RUNNER_TEMP/rerun.xml"
             echo "::endgroup::"
           elif [ "$code" != 0 ]; then
             echo "::error::pytest exited $code: the ${{ matrix.side }} suite did not run cleanly. If this commit needs a newer platform than its deploy/platform-ref pin, move the pin first (yeshuman-ops scripts/pin_platform.py)."
