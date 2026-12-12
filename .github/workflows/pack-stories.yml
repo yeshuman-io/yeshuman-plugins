@@ -1,0 +1,118 @@
+name: Pack stories
+
+# Opens every one of a pack's own stories in a built Storybook and fails on a story that throws, a
+# play step that fails, or an error in the console. Called from a pack's .github/workflows/ci.yml
+# on pushes to staging and nightly, not on pull requests: about six minutes.
+#
+# The same check a contributor runs locally (platform ui/scripts/check-stories.mjs, the
+# `stories-open` line of `yeshuman check`), against a build, which is three times quicker than the
+# dev server. A story that fails beside others is opened once more alone before it counts.
+
+on:
+  workflow_call:
+    inputs:
+      runner:
+        description: runs-on label, e.g. ubuntu-latest or blacksmith-4vcpu-ubuntu-2404
+        type: string
+        default: ubuntu-latest
+      platform_repo:
+        type: string
+        default: yeshuman-io/yeshuman
+      platform_ref:
+        description: Platform branch or tag the Storybook is built on
+        type: string
+        default: staging
+      filter:
+        description: Keep stories whose id contains this text (pack- is the pack's own)
+        type: string
+        default: pack-
+    secrets:
+      platform_token:
+        description: Read access to the platform repo
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  stories:
+    name: Stories
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 20
+    steps:
+      - name: Check out the pack
+        uses: actions/checkout@v4
+        with:
+          path: pack
+      - name: Clone the platform (${{ inputs.platform_ref }})
+        env:
+          TOKEN: ${{ secrets.platform_token }}
+          REPO: ${{ inputs.platform_repo }}
+          REF: ${{ inputs.platform_ref }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::error::Secret YESHUMAN_PLATFORM_TOKEN is not set for this repo (read access to $REPO)."
+            exit 1
+          fi
+          git clone -q --depth 1 --branch "$REF" "https://x-access-token:${TOKEN}@github.com/${REPO}.git" platform
+          echo "Platform $REF at $(git -C platform rev-parse --short HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install the UI and a browser
+        working-directory: platform/ui
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium
+      - name: Build the pack's Storybook
+        id: build
+        working-directory: platform/ui
+        run: |
+          handle="$(sed -n 's/^handle:[[:space:]]*//p' "$GITHUB_WORKSPACE/pack/yeshuman.yaml" | head -1 | tr -d "\"' ")"
+          echo "handle=$handle" >> "$GITHUB_OUTPUT"
+          TENANT_ROOT="$GITHUB_WORKSPACE/pack" VITE_CLIENT_CONFIG="$handle" pnpm build-storybook
+      - name: Open every story
+        working-directory: platform/ui
+        env:
+          HANDLE: ${{ steps.build.outputs.handle }}
+          FILTER: ${{ inputs.filter }}
+        run: |
+          (cd "storybook-static-$HANDLE" && python3 -m http.server 6107 >/dev/null 2>&1 &)
+          for _ in $(seq 1 20); do curl -sf http://localhost:6107/index.json >/dev/null && break; sleep 1; done
+          set +e
+          node scripts/check-stories.mjs --url http://localhost:6107 --filter "$FILTER" --concurrency 4 --timeout 45000 > "$RUNNER_TEMP/stories.log" 2>&1
+          code=$?
+          set -e
+          tail -1 "$RUNNER_TEMP/stories.log" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$code" = 0 ]; then
+            exit 0
+          fi
+          # Not a list of failed stories: the check itself broke (no index, no browser).
+          if ! grep -q '^✗ ' "$RUNNER_TEMP/stories.log"; then
+            tail -40 "$RUNNER_TEMP/stories.log"
+            exit "$code"
+          fi
+          failed=0
+          {
+            echo
+            echo "Stories that fail when opened alone:"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+          for id in $(grep '^✗ ' "$RUNNER_TEMP/stories.log" | awk '{print $2}'); do
+            if node scripts/check-stories.mjs --url http://localhost:6107 --filter "$id" --concurrency 1 --timeout 45000 > "$RUNNER_TEMP/one.log" 2>&1; then
+              echo "passes alone: $id"
+            else
+              failed=$((failed + 1))
+              echo "::error::Story fails: $id"
+              grep -v '^check-stories:' "$RUNNER_TEMP/one.log" | head -12
+              echo "- \`$id\`" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+          if [ "$failed" = 0 ]; then
+            echo "None: every one passed when opened alone." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          exit 1

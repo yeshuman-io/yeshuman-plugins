@@ -14,6 +14,8 @@ name: CI
 #                    promote.py reads this check before moving master.
 #   nightly          staging on platform staging, compared with master on its pin (production): a
 #                    platform staging change that breaks this pack shows up before it is promoted.
+#   push to staging  Stories: every one of the pack's own stories opened in a built Storybook on
+#   and nightly      platform staging (about six minutes). CI_STORIES=off turns it off.
 #
 # Known failures that should not block: .github/ci/known-failures.txt (test names, one per line).
 
@@ -74,5 +76,13 @@ jobs:
       baseline_branch: master
       baseline_platform_ref: pin
       gate_name: Platform staging compatibility
+    secrets:
+      platform_token: ${{ secrets.YESHUMAN_PLATFORM_TOKEN }}
+
+  stories:
+    if: vars.CI_RUNNER != '' && github.event_name != 'pull_request' && vars.CI_STORIES != 'off'
+    uses: yeshuman-io/yeshuman-plugins/.github/workflows/pack-stories.yml@main
+    with:
+      runner: ${{ vars.CI_RUNNER }}
     secrets:
       platform_token: ${{ secrets.YESHUMAN_PLATFORM_TOKEN }}
