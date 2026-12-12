@@ -36,6 +36,18 @@ If your work is tied to a Linear issue, post evidence on that issue and put the 
 - Ports and handle are in `yeshuman.yaml`. Default login: `cloud@yeshuman.local` / `clouddev` unless `YESHUMAN_SEED_DEPLOYMENT_USERS` is set.
 - Logs: `.platform/api/logs/<handle>.log`
 
+## Check it
+
+One command says whether a change meets the standard. Run it from the pack root before every commit, and fix what it finds in the same change:
+
+```bash
+PACK="$PWD"; (cd .platform/cli && uv run yeshuman check <handle> --pack-root "$PACK" --quick)
+```
+
+The same command runs on every pull request as `Pack checks`, and any finding fails it. `uv run yeshuman check <handle> --explain` says what each line means.
+
+When a review or a colleague finds a problem the check missed, fix the cause, not the one place: use or ask for a shared part that makes the mistake impossible (`platform-request`), or ask for a rule in the check, and fix every other place it applies. A one-off patch leaves the next screen to drift the same way.
+
 ## What lives where
 
 - `yeshuman.yaml` — handle, ports, modules, seeds, flags.
