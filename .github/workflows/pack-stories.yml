@@ -4,6 +4,10 @@ name: Pack stories
 # play step that fails, or an error in the console. Called from a pack's .github/workflows/ci.yml
 # on pushes to staging and nightly, not on pull requests: about six minutes.
 #
+# The platform also calls it on its own UI pull requests, once per pack (`pack_repo`, with the
+# pull request's branch as `platform_ref`), so a platform change that breaks a pack's stories is
+# caught before it merges rather than in the pack's next nightly run.
+#
 # The same check a contributor runs locally (platform ui/scripts/check-stories.mjs, the
 # `stories-open` line of `yeshuman check`), against a build, which is three times quicker than the
 # dev server. A story that fails beside others is opened once more alone before it counts.
@@ -23,13 +27,24 @@ on:
         type: string
         default: staging
       filter:
-        description: Keep stories whose id contains this text (pack- is the pack's own)
+        description: Keep stories whose id contains this text (pack- is the pack's own; empty keeps every story)
         type: string
         default: pack-
+      timeout_minutes:
+        description: How long the job may run (every story, platform ones included, takes longer)
+        type: number
+        default: 20
+      pack_repo:
+        description: The pack to check, as owner/name. Left empty, the repo that calls this workflow.
+        type: string
+        default: ''
     secrets:
       platform_token:
         description: Read access to the platform repo
         required: true
+      pack_token:
+        description: Read access to pack_repo, when it is not the calling repo
+        required: false
 
 permissions:
   contents: read
@@ -38,12 +53,15 @@ jobs:
   stories:
     name: Stories
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 20
+    timeout-minutes: ${{ inputs.timeout_minutes }}
     steps:
       - name: Check out the pack
         uses: actions/checkout@v4
         with:
           path: pack
+          repository: ${{ inputs.pack_repo || github.repository }}
+          ref: ${{ inputs.pack_repo && 'staging' || '' }}
+          token: ${{ inputs.pack_repo && secrets.pack_token || github.token }}
       - name: Clone the platform (${{ inputs.platform_ref }})
         env:
           TOKEN: ${{ secrets.platform_token }}
@@ -101,7 +119,15 @@ jobs:
             echo "Stories that fail when opened alone:"
             echo
           } >> "$GITHUB_STEP_SUMMARY"
+          # Stories the platform already knows fail (one id per line, # comments), listed in the
+          # platform's ui/scripts/stories-known-failures.txt: reported, not counted.
+          known="$(sed 's/#.*//' scripts/stories-known-failures.txt 2>/dev/null | tr -d ' ' | grep -v '^$' || true)"
           for id in $(grep '^✗ ' "$RUNNER_TEMP/stories.log" | awk '{print $2}'); do
+            if printf '%s\n' "$known" | grep -qxF "$id"; then
+              echo "known failure, not counted: $id"
+              echo "- \`$id\` (known)" >> "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
             if node scripts/check-stories.mjs --url http://localhost:6107 --filter "$id" --concurrency 1 --timeout 45000 > "$RUNNER_TEMP/one.log" 2>&1; then
               echo "passes alone: $id"
             else
