@@ -76,9 +76,11 @@ jobs:
         side: [candidate, baseline]
     services:
       postgres:
-        image: pgvector/pgvector:pg18
+        # The image every deployed database runs: Postgres 18 with pgvector and PostGIS.
+        image: ghcr.io/railwayapp-templates/postgres-ssl:18
         env:
           POSTGRES_PASSWORD: postgres
+          PGDATA: /var/lib/postgresql/data/pgdata
         ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U postgres"
@@ -150,6 +152,10 @@ jobs:
         run: |
           cp .ci-results/baseline.json "$RUNNER_TEMP/baseline.json"
           echo "Baseline result reused from an earlier run of the same pack and platform commits." | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Install GDAL
+        # GeoDjango's database engine loads it when Django starts.
+        if: steps.stored.outputs.cache-hit != 'true'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends gdal-bin
       - uses: astral-sh/setup-uv@v5
         if: steps.stored.outputs.cache-hit != 'true'
         with:
@@ -166,8 +172,10 @@ jobs:
           ln -sfn "$GITHUB_WORKSPACE" ".platform/.packs/$HANDLE"
           printf '%s\n' POSTGRES_ADMIN_USER=postgres POSTGRES_ADMIN_PASSWORD=postgres \
             POSTGRES_HOST=localhost POSTGRES_PORT=5432 POSTGRES_MIN_VERSION=18.4 > .platform/api/.env.bootstrap
-          # Test databases are created from template1, so pgvector must be there first.
-          psql -h localhost -U postgres -d template1 -c 'CREATE EXTENSION IF NOT EXISTS vector;'
+          # Test databases are created from template1 by a role that may not create extensions,
+          # so pgvector and PostGIS must be there first.
+          psql -h localhost -U postgres -d template1 -c 'CREATE EXTENSION IF NOT EXISTS vector;' \
+            -c 'CREATE EXTENSION IF NOT EXISTS postgis;'
           (cd .platform/api && uv sync --frozen -q)
           cd .platform/cli
           uv sync --frozen -q

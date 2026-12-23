@@ -4,7 +4,7 @@
 FROM ubuntu:24.04
 
 LABEL org.opencontainers.image.source=https://github.com/yeshuman-io/yeshuman-plugins
-LABEL org.opencontainers.image.description="Cursor Cloud toolchain: Postgres 18 + pgvector, Node 22 + pnpm 9, uv + Python 3.13"
+LABEL org.opencontainers.image.description="Cursor Cloud toolchain: Postgres 18 + pgvector + PostGIS, GDAL, Node 22 + pnpm 9, uv + Python 3.13"
 LABEL org.opencontainers.image.licenses=MIT
 
 ENV DEBIAN_FRONTEND=noninteractive
@@ -23,6 +23,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         pkg-config \
         python3-dev \
         libpq-dev \
+        gdal-bin \
         wget \
     && locale-gen en_US.UTF-8 \
     && rm -rf /var/lib/apt/lists/*
@@ -30,7 +31,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 ENV LANG=en_US.UTF-8
 ENV LC_ALL=en_US.UTF-8
 
-# PostgreSQL 18 + pgvector (PGDG). Ubuntu 24.04 ships 16 by default.
+# PostgreSQL 18 + pgvector + PostGIS (PGDG). Ubuntu 24.04 ships 16 by default.
 RUN wget --quiet -O - https://www.postgresql.org/media/keys/ACCC4CF8.asc \
         | gpg --dearmor -o /usr/share/keyrings/postgresql-keyring.gpg \
     && echo "deb [signed-by=/usr/share/keyrings/postgresql-keyring.gpg] http://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" \
@@ -41,6 +42,7 @@ RUN wget --quiet -O - https://www.postgresql.org/media/keys/ACCC4CF8.asc \
         postgresql-contrib-18 \
         postgresql-client-18 \
         postgresql-18-pgvector \
+        postgresql-18-postgis-3 \
     && rm -rf /var/lib/apt/lists/*
 
 # yeshuman CLI connects on host=localhost (TCP). Trust is fine on an isolated Cloud VM.
