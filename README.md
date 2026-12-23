@@ -70,6 +70,8 @@ Switching runner provider is a change to `CI_RUNNER`, not to any workflow.
 
 `images/cloud-base/Dockerfile` is the Cloud VM toolchain (Ubuntu 24.04, Postgres 18 + pgvector, Node 22 + pnpm 9, uv + Python 3.13). No platform or pack code. `.github/workflows/cloud-base.yml` publishes it to `ghcr.io/yeshuman-io/cloud-base` on merges to `main` that touch it, or by hand (**Actions** → **cloud-base image** → **Run workflow**).
 
+`images/offsite-copy/` is a small job that dumps one Postgres database, encrypts it and uploads it to S3-compatible storage outside the host, for example Cloudflare R2. Run it nightly as a cron service next to the database, built from this folder and pinned to a commit. It holds only the public encryption key, so it cannot read a copy back. The settings and the restore command are at the top of `copy.sh`.
+
 | Tag | Meaning |
 |-----|---------|
 | `:1` | Current toolchain; moves on non-breaking updates. Packs use this. |
