@@ -4,7 +4,7 @@
 
 ## How to verify
 
-<!-- Given/When/Then from yeshuman-linear-evidence, with the evidence. -->
+<!-- How to verify, from yeshuman-linear, with the evidence. -->
 
 ## Design record
 
