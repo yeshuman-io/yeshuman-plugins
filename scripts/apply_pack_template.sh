@@ -29,7 +29,7 @@ chmod +x "${PACK}/.cursor/install.sh"
 # project skills/rules from the pack clone (.cursor/skills, .cursor/rules).
 # Do not clone the plugin in install.sh / Dockerfile / environment.json.
 # Yes Human skills retired from the template: remove the pack's managed copy.
-for retired in yeshuman-pack-tools; do
+for retired in yeshuman-pack-tools yeshuman-linear-evidence; do
   rm -rf "${PACK}/.cursor/skills/${retired}"
 done
 if [[ -d "${TPL}/.cursor/skills" ]]; then
