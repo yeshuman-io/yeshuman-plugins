@@ -60,7 +60,7 @@ RUN apt-get update \
   && apt-get install -y --no-install-recommends \
     git openssh-client ca-certificates \
     libpango-1.0-0 libpangocairo-1.0-0 libglib2.0-0 libgdk-pixbuf-2.0-0 libffi-dev \
-    shared-mime-info fonts-dejavu-core \
+    shared-mime-info fonts-dejavu-core gdal-bin \
   && rm -rf /var/lib/apt/lists/*
 
 ARG YESHUMAN_PLATFORM_REPO=yeshuman-io/yeshuman
