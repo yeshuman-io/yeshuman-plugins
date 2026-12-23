@@ -1,0 +1,29 @@
+#!/bin/sh
+# Run inside the database container after its image changes:
+#   railway ssh --service <handle>-db -- after-image-change
+#
+# When the operating system's sort order (glibc collation version) differs from the one a database
+# was built with, text indexes can miss rows or let duplicates in. This rebuilds the indexes of
+# each database that needs it, then records the new version. A database already up to date is left
+# alone, so it is safe to run again. It stops at the first error without recording the version.
+set -eu
+
+admin="${POSTGRES_USER:-postgres}"
+run() { db="$1"; shift; psql -X -q -At -v ON_ERROR_STOP=1 -h /var/run/postgresql -p 5432 -U "$admin" -d "$db" "$@"; }
+
+# Until a database is rebuilt, each connection to it prints "collation version mismatch". Expected.
+for db in $(run template1 -c "select datname from pg_database where datallowconn order by datname"); do
+    changed=$(run "$db" -c "select datcollversion is distinct from pg_database_collation_actual_version(oid) from pg_database where datname = current_database()")
+    if [ "$changed" = t ]; then
+        echo "$db: sort order changed, rebuilding indexes"
+        # One worker: a container's /dev/shm is too small for a parallel vector index build.
+        run "$db" -c "set max_parallel_maintenance_workers = 0" -c "reindex database"
+        run "$db" -c "do \$\$ begin execute format('alter database %I refresh collation version', current_database()); end \$\$"
+        echo "$db: done"
+    else
+        echo "$db: up to date"
+    fi
+done
+
+run template1 -c "select 'server ' || current_setting('server_version')"
+run template1 -c "select name || ' ' || default_version || ' available' from pg_available_extensions where name in ('postgis', 'vector') order by name"
