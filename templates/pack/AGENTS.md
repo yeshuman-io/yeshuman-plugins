@@ -27,7 +27,7 @@ If install, run or verify fails, or these instructions don't match what you find
 
 ## Evidence on Linear
 
-If your work is tied to a Linear issue, post evidence on that issue and put the same Given/When/Then "How to verify" block in the PR body. Evidence means a screenshot or short video for UI changes, and a request/response or test output for backend changes. Follow `yeshuman-linear-evidence`. If you cannot capture or post evidence, say so explicitly; never fake it. User-visible changes need evidence before you self-merge to `staging`. If Linear is unreachable, the full evidence in the PR body counts; say that Linear posting failed and post to the issue once access works.
+If your work is tied to a Linear issue, post evidence on that issue and put the same "how to verify" in the PR body. Evidence means a screenshot or short video for UI changes, and a request/response or test output for backend changes. Follow `yeshuman-linear`. If you cannot capture or post evidence, say so explicitly; never fake it. User-visible changes need evidence before you self-merge to `staging`. If Linear is unreachable, the full evidence in the PR body counts; say that Linear posting failed and post to the issue once access works.
 
 ## Run it
 
