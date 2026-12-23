@@ -76,9 +76,11 @@ jobs:
         side: [candidate, baseline]
     services:
       postgres:
-        image: pgvector/pgvector:pg18
+        # The image every deployed database runs: Postgres 18 with pgvector and PostGIS.
+        image: ghcr.io/railwayapp-templates/postgres-ssl:18
         env:
           POSTGRES_PASSWORD: postgres
+          PGDATA: /var/lib/postgresql/data/pgdata
         ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U postgres"
