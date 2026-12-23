@@ -44,7 +44,7 @@ Two reusable workflows run every pack's checks the same way. A pack calls them f
 
 | Workflow | When | What | Time |
 |----------|------|------|------|
-| `pack-checks.yml` | Pull requests | The contribution check: `yeshuman check <handle> --quick` from the platform CLI (design drift, live lists, naming, SDK imports, the platform pin, doc links). Fails on any finding, since packs are kept at zero. | about 1 min |
+| `pack-checks.yml` | Pull requests | The contribution check: `yeshuman check <handle> --quick --ui` from the platform CLI (design drift, live lists, naming, SDK imports, the platform pin, doc links, types in screens and stories, UI tests). Fails on any finding, since packs are kept at zero. | about 3 min |
 | `pack-suite.yml` | PRs, push to `staging`, nightly, by hand | The pack's own tests (`yeshuman test <handle> --pack`) with Postgres 18 + pgvector, twice in parallel (a candidate and a baseline), then a compare job that fails only on new failures. A failed test is rerun once. Tests listed in the pack's `.github/ci/known-failures.txt` never block. | about 3 to 10 min |
 
 The pack's `ci.yml` picks the two sides per event (a platform ref of `pin` means the tag in that checkout's `deploy/platform-ref`):

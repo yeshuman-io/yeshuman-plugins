@@ -1,12 +1,13 @@
 name: Pack checks
 
 # The contribution check for a pack's pull requests, called from a pack's
-# .github/workflows/ci.yml (template: templates/pack/.github/workflows/ci.yml). About a minute;
-# no Postgres.
+# .github/workflows/ci.yml (template: templates/pack/.github/workflows/ci.yml). About three
+# minutes; no Postgres.
 #
-# One command, the same one a contributor runs locally and the promotion gate runs strictly:
-#   yeshuman check <handle> --quick
-# It covers design drift, live lists, naming, SDK imports, the platform pin and doc links
+# One command, the same one a contributor runs locally:
+#   yeshuman check <handle> --quick --ui
+# It covers design drift, live lists, naming, SDK imports, the platform pin and doc links,
+# type-checks the pack's screens, stories and UI tests, and runs those tests
 # (`yeshuman check --explain` prints the standard and every check). It fails on any finding,
 # not only on findings the pull request adds: packs are kept at zero.
 
@@ -62,6 +63,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - name: Install the UI's packages
+        working-directory: platform/ui
+        run: pnpm install --frozen-lockfile
 
       - name: Contribution check
         run: |
@@ -71,7 +78,7 @@ jobs:
             exit 1
           fi
           cd platform/cli
-          uv run yeshuman check "$handle" --pack-root "$GITHUB_WORKSPACE/pack" --quick \
+          uv run yeshuman check "$handle" --pack-root "$GITHUB_WORKSPACE/pack" --quick --ui \
             --report "$RUNNER_TEMP/check-report.json"
       - name: Keep the report
         if: ${{ !cancelled() }}
