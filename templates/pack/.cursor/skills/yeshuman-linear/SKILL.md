@@ -31,6 +31,12 @@ A title should let anyone scanning the board, technical or not, understand the g
 - A rule that must hold everywhere can be written as a scenario that must never fail.
 - Open questions belong in the description only while they are open.
 
+## Grouping
+
+- Group feature work with project milestones. A milestone can be finished and reported on. A theme held as a parent issue never finishes, and it clutters the board and its reports.
+- Labels describe the type of work (feature, bug, improvement and similar), so reports show where time went. Don't use them for themes or features.
+- Sub-issues break down one issue: tasks, spikes or technical steps that developers find while doing it. The parent stays a finishable piece of behaviour.
+
 ## Bug reports
 
 Give someone else what they need to see the problem for themselves:
