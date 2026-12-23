@@ -40,7 +40,7 @@ If the script is not in `.platform/`, the platform ref predates it: note that an
 
 ## Browser checks and Railway
 
-- Computer use is not reliably available in Cloud. If it is missing or capped, drive the browser with a script instead: Puppeteer or Playwright from Node (`npx -y puppeteer` / `npx -y playwright` against `http://localhost:<ui_port>`), or Chrome DevTools Protocol. Save screenshots as evidence (`yeshuman-linear-evidence`).
+- Computer use is not reliably available in Cloud. If it is missing or capped, drive the browser with a script instead: Puppeteer or Playwright from Node (`npx -y puppeteer` / `npx -y playwright` against `http://localhost:<ui_port>`), or Chrome DevTools Protocol. Save screenshots as evidence (`yeshuman-linear`).
 - Never use Railway MCP, the Railway CLI with account tokens, or `railway variable list`. Read deploys from Railway's comments and commit statuses on the PR, and check the deployed URLs with `uv run --with pyyaml deploy/smoke.py --api <api-url> --ui <ui-url>` (health, `bootstrapped`, UI, one demo login).
 - `seeds/demo.yaml` users exist on staging and PR environments, never in production. Their passwords are committed, so do not add real stakeholder accounts there for production use.
 
@@ -62,12 +62,12 @@ When unsure, grep `.platform/` for the config key or slot you need. If the platf
 
 Cloud loads skills from this clone's `.cursor/skills/` until the `yeshuman-pack` plugin attaches from the team marketplace. Those folders hold three tiers: `yeshuman-*` skills (managed, overwritten on refresh), approved adopted skills (currently none), and unprefixed pack-owned skills (never touched by refresh; must not duplicate or override a `yeshuman-*` skill). See `yeshuman-pack-feature` (Skill tiers).
 
-- Use `yeshuman-pack-orientation`, `yeshuman-ontology-steward` (design record before any new noun, table, config key or hardcoded list), `yeshuman-pack-feature`, `yeshuman-agent-actions` (declared domain actions for agent capabilities), `yeshuman-platform-request`, `yeshuman-platform-upgrade` (catch the pin up to the latest platform minor in its own PR), `yeshuman-linear-evidence` (post evidence and a Given/When/Then "How to verify" on the Linear issue and the PR for any issue-linked work), and `yeshuman-plan-to-make-a-plan` (plan a Linear issue with the user before building; `/yeshuman-plan-to-make-a-plan`). Always the fully qualified `yeshuman-*` names; never `yh-*`.
+- Use `yeshuman-pack-orientation`, `yeshuman-ontology-steward` (design record before any new noun, table, config key or hardcoded list), `yeshuman-pack-feature`, `yeshuman-agent-actions` (declared domain actions for agent capabilities), `yeshuman-platform-request`, `yeshuman-platform-upgrade` (catch the pin up to the latest platform minor in its own PR), `yeshuman-linear` (write issues, report bugs, and post evidence with how to verify on the Linear issue and the PR), and `yeshuman-plan-to-make-a-plan` (plan a Linear issue with the user before building; `/yeshuman-plan-to-make-a-plan`). Always the fully qualified `yeshuman-*` names; never `yh-*`.
 - Do not add other platform skills here (`create-domain-slice`, `create-django-app`, or anything else from `.platform/.cursor/skills`) unless Yes Human approved them. They belong in the platform. Read them from `.platform/` if you need them; do not copy them into this pack.
 - `.cursor/*` is managed, except pack-owned skills. `AGENTS.md`, `CLAUDE.md`, `.github/ISSUE_TEMPLATE/*` and `.github/pull_request_template.md` are managed too. If you are tempted to rewrite install, environment, Dockerfile, rules, or `yeshuman-*` skills, file an `agent-feedback` issue on this pack and stop.
 
 ## Fresh skills (orchestrators and workers)
 
 - A long-running orchestrator may hold stale skills, because skills refresh on `staging` while it runs. Before creating workers, run `git pull origin staging` and `ls .cursor/skills/yeshuman-*` so you know what is current.
-- Name the relevant skills explicitly in every worker kickoff, for example "use `yeshuman-pack-feature` and `yeshuman-linear-evidence`". Do not assume the worker will find them. When the work adds a noun, pass the design record (`yeshuman-ontology-steward`) in the kickoff, not just the stakeholder's message.
+- Name the relevant skills explicitly in every worker kickoff, for example "use `yeshuman-pack-feature` and `yeshuman-linear`". Do not assume the worker will find them. When the work adds a noun, pass the design record (`yeshuman-ontology-steward`) in the kickoff, not just the stakeholder's message.
 - If a skill does not show as a slash command, read `.cursor/skills/<name>/SKILL.md` directly and follow it.
