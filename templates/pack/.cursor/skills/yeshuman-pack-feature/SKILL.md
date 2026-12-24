@@ -77,6 +77,8 @@ Your components start in the pack. A pack diverges from the platform's look by t
 
 Give each reusable pack component a `*.stories.tsx` next to it in `plugin/ui/`, importing only `@yeshuman/sdk` (plus `@storybook/react-vite` and your own files). The platform Storybook shows it under **Pack** for this tenant, in this pack's theme: `cd .platform/ui && VITE_CLIENT_CONFIG=<handle> TENANT_ROOT=$PWD/../.. pnpm storybook`. Stories get a signed-out `useAuth` and a query client; add a `MemoryRouter` decorator yourself when the component renders links. Story titles follow the platform's (`Catalog/<Group>/<Name>`), and Storybook adds the `Pack/` prefix.
 
+A component that shows records other people or agents can change also has to be live, pointable by an agent and proven with a story that plays the changes: follow `yeshuman-live-components`.
+
 If the slot you need does not exist, stop: that is a platform request. Follow `yeshuman-platform-request`: a `platform-request` issue on this pack, or a `## Platform request` section in this PR's body if issue creation fails.
 
 ## Canvases on pages you do not own (product contract 2.5.0)
