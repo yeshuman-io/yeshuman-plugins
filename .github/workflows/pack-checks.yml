@@ -6,7 +6,7 @@ name: Pack checks
 #
 # One command, the same one a contributor runs locally:
 #   yeshuman check <handle> --quick --ui
-# It covers design drift, live lists, naming, SDK imports, the platform pin and doc links,
+# It covers design drift, live lists, naming, definitions, SDK imports, the platform pin and doc links,
 # type-checks the pack's screens, stories and UI tests, and runs those tests
 # (`yeshuman check --explain` prints the standard and every check). It fails on any finding,
 # not only on findings the pull request adds: packs are kept at zero.
@@ -69,6 +69,10 @@ jobs:
       - name: Install the UI's packages
         working-directory: platform/ui
         run: pnpm install --frozen-lockfile
+
+      # The definitions check loads the pack's settings, which read GDAL.
+      - name: Install GDAL
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends gdal-bin
 
       - name: Contribution check
         run: |
