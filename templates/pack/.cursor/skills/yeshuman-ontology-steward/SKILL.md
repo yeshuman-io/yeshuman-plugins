@@ -68,6 +68,7 @@ the repo.
 - **Conversation**: `DiscourseSession` and its turns (rooms, calls, consults).
 - **People and organisations**: `Profile` / `Organisation` plus `ProfileExtension` / `OrganisationExtension` one-to-one or child tables, never subclasses.
 - **Files, memory, notifications, threads**: `FileAsset` / `FileBinding`, `Memory`, `Notification` (through `notification_sources`), `Thread`. Reuse before adding a parallel record.
+- **Kinds of one noun**: when a higher-order noun has kinds with their own fields or rules, make it polymorphic (`PolymorphicBaseModel` from `yeshuman.sdk`, a subclass per kind). When the kinds differ only in name, or a record can change kind later, use a `kind` choice or a vocabulary `Term`. Say which in the design record, and why (`API_ARCHITECTURE.md`, "Polymorphism decision table").
 - **Polymorphic references**: `generic_ref` helpers, not string id columns.
 - **Model-led output**: `chat_json_completion` with a contract (`compose_classifier_system_prompt`), not regex detectors.
 - **Gates and words**: `features.*` read through `feature_enabled` / `feature_config`; every UI word in `config/ui.json`. A key nothing reads is dead config.
